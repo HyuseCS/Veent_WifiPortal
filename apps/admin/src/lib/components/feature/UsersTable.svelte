@@ -15,7 +15,6 @@
 	import type { Component, Snippet } from 'svelte';
 	import { fade } from 'svelte/transition';
 	import { SvelteSet } from 'svelte/reactivity';
-	import { dev } from '$app/environment';
 	import { enhance } from '$app/forms';
 	import type { AdminUserRow, StatusTone } from '$lib/types';
 	import { createSort } from '$lib/sortable.svelte';
@@ -285,8 +284,8 @@
 							/>
 						</form>
 					{:else}
-						{#if dev}
-							<!-- Dev-only: comp this user onto the WiFi (60-min session on their last
+						{#if isOwner}
+							<!-- Owner-only: comp this user onto the WiFi (60-min session on their last
 							     known device MAC). Disabled until we've seen a MAC for them. -->
 							<form method="post" action="?/allowWifi" use:enhance>
 								<input type="hidden" name="userId" value={user.id} />
@@ -294,7 +293,7 @@
 								<IconButton
 									type="submit"
 									icon={Wifi as unknown as Component}
-									label="Allow WiFi for {user.phone} (dev)"
+									label="Allow WiFi for {user.phone}"
 									disabled={!user.lastMac}
 								/>
 							</form>

@@ -4,6 +4,7 @@ import {
 	setBlocked,
 	revokeUserSessions,
 	extendAccessAndBindDevice,
+	getAccount,
 	deleteCustomers,
 	wipeCustomers,
 	STAFF_ROLE
@@ -23,7 +24,7 @@ const log = logger('users');
 
 /** A real device MAC (six colon-separated hex octets). */
 const MAC_RE = /^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$/;
-/** Comp duration for the dev "Allow WiFi" override. */
+/** Comp duration for the "Allow WiFi" override. */
 const COMP_MINUTES = 60;
 
 /**
@@ -63,19 +64,25 @@ export const actions: Actions = {
 	},
 
 	/**
-	 * Allow WiFi (DEV ONLY): comp the user onto the network without payment — extends
+	 * Allow WiFi: comp the user onto the network without payment — extends
 	 * their ACCOUNT access window by COMP_MINUTES and binds their last-known device MAC,
 	 * granted on the router and logged like any access (so it shows online and the revoke
-	 * cron expires it). Gated to dev: this bypasses credits/Free Time entirely.
+	 * cron expires it). Owner-only: this bypasses credits/Free Time entirely.
 	 */
 	allowWifi: async (event) => {
-		if (!dev) return fail(403, { error: 'Allow WiFi is a dev-only override.' });
+		const adminId = event.locals.user?.id;
+		const denied = await requireOwner(adminId, 'Only the owner can allow WiFi.');
+		if (denied) return denied;
 		const form = await event.request.formData();
 		const userId = String(form.get('userId') ?? '');
 		const mac = String(form.get('mac') ?? '');
 		if (!userId) return fail(400, { error: 'Missing userId' });
 		if (!MAC_RE.test(mac)) {
 			return fail(400, { error: 'No known device MAC for this user yet.' });
+		}
+		const account = await getAccount(db, userId);
+		if (!account || account.blocked) {
+			return fail(400, { error: 'This user is blocked or has no account.' });
 		}
 		try {
 			await extendAccessAndBindDevice(db, network, {
@@ -87,6 +94,7 @@ export const actions: Actions = {
 			log.error('allowWifi grant failed:', err);
 			return fail(502, { error: 'Network controller rejected the grant.' });
 		}
+		log.info(`allowWifi: admin ${adminId} granted ${COMP_MINUTES} min to user ${userId} (${mac})`);
 		return { ok: true, action: 'allowWifi', minutes: COMP_MINUTES };
 	},
 
