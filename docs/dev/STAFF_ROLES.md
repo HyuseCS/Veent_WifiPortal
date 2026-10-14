@@ -25,8 +25,8 @@ everyone else is invited as an `admin` and can later be **promoted**.
 | **Networks** — bind interface, set AP config / bandwidth caps, delete AP, wipe networks |  ❌   |  ✅   |
 | **Router models** — add / edit / delete                                                 |  ❌   |  ✅   |
 | **Map** — view                                                                          |  ✅   |  ✅   |
-| **Users** — view, block / unblock / kick, dev "Allow WiFi"                              |  ✅   |  ✅   |
-| **Users** — delete customer, wipe customer database                                     |  ❌   |  ✅   |
+| **Users** — view, block / unblock / kick                                                |  ✅   |  ✅   |
+| **Users** — "Allow WiFi", delete customer, wipe customer database                       |  ❌   |  ✅   |
 | **Finance** — view                                                                      |  ✅   |  ✅   |
 | **Sentry** — view                                                                       |  ✅   |  ✅   |
 | **Content Management** (packages/tiers, FAQ, session limits) — view _and_ edit          |  ❌   |  ✅   |

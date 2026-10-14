@@ -198,7 +198,7 @@ All staff share the password **`password123`**.
 - [ ] ~8 users show as online.
 - [ ] **Block** a user → they're cut off and flagged blocked. **Unblock** restores grant eligibility.
 - [ ] **Kick** an online user → session cut, account stays unblocked.
-- [ ] **Allow WiFi** (dev-only) on a user with a known MAC → comps a 60-min session.
+- [ ] **Owner only:** **Allow WiFi** on a user with a known MAC → comps a 60-min session.
 - [ ] **Owner only:** request wipe code → code is printed to the dev console → wipe clears all customers.
 
 ### `/finance`
