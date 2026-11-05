@@ -31,6 +31,7 @@ const routerTable: {
 	host: Row[];
 	lease: Row[];
 	arp: Row[];
+	ipBinding: Row[];
 	nextId: number;
 } = {
 	scheduler: [],
@@ -40,6 +41,7 @@ const routerTable: {
 	host: [],
 	lease: [],
 	arp: [],
+	ipBinding: [],
 	nextId: 1
 };
 function resetRouterTable() {
@@ -50,6 +52,7 @@ function resetRouterTable() {
 	routerTable.host = [];
 	routerTable.lease = [];
 	routerTable.arp = [];
+	routerTable.ipBinding = [];
 	routerTable.nextId = 1;
 }
 function parseAdd(params: string[]): Row {
@@ -120,6 +123,11 @@ vi.mock('node-routeros', () => {
 					return filterByQuery(routerTable.lease, params);
 				case '/ip/arp/print':
 					return filterByQuery(routerTable.arp, params);
+				case '/ip/hotspot/ip-binding/print':
+					return filterByQuery(routerTable.ipBinding, params);
+				case '/ip/hotspot/ip-binding/remove':
+					removeById(routerTable.ipBinding, params);
+					return [];
 			}
 			if (menu !== '/ping') return [];
 			const address = (params.find((p) => p.startsWith('=address=')) ?? '').slice(
@@ -834,4 +842,32 @@ describe('relay MAC guard (router tables)', () => {
 			expect(await resolveDeviceMac(controllerForPing(), ip)).toBeNull();
 		}
 	);
+});
+
+describe('revoke leaves a permanent bypass in place', () => {
+	const mac = '7C:B2:7D:47:17:97';
+	const rows = () => [
+		{ '.id': '*1', 'mac-address': mac, type: 'bypassed', comment: 'veent-admin' },
+		{ '.id': '*2', 'mac-address': mac, type: 'bypassed', comment: 'owner-laptop' },
+		{ '.id': '*3', 'mac-address': mac, type: 'bypassed', comment: 'veent-admin:1700000000000' },
+		{ '.id': '*4', 'mac-address': mac, type: 'bypassed', comment: 'veent-portal' }
+	];
+
+	it('a full cut removes only the guest and stamped admin rows', async () => {
+		resetRouterTable();
+		routerTable.ipBinding = rows();
+		await controllerForPing().revoke(mac, { all: true });
+		expect(routerTable.ipBinding.map((r) => r.comment)).toEqual(['veent-admin', 'owner-laptop']);
+	});
+
+	it('an admin sign-out removes only the stamped admin row', async () => {
+		resetRouterTable();
+		routerTable.ipBinding = rows();
+		await controllerForPing().revoke(mac, { tag: 'veent-admin' });
+		expect(routerTable.ipBinding.map((r) => r.comment)).toEqual([
+			'veent-admin',
+			'owner-laptop',
+			'veent-portal'
+		]);
+	});
 });

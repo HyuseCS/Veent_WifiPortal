@@ -93,9 +93,8 @@ const CHECKOUT_TAG = 'veent-checkout';
 //   guest sessions → `veent-portal`     (removed by the revoke cron when the DB window lapses)
 //   admin devices  → `veent-admin:<ms>` (self-expiring; `sweepAdminBindings` reaps past the TTL)
 // Mutual exclusion: at most ONE bypass binding per MAC — grant precedence + tag-scoped revoke keep
-// the guest and admin lifecycles from clobbering each other. Bare legacy `veent-admin` (pre-stamp,
-// or an operator-added permanent bypass) is grandfathered — never reaped — so a deploy can't
-// mass-drop currently-connected staff and an operator's manual binding is left intact.
+// the guest and admin lifecycles from clobbering each other. Any other bypass (bare `veent-admin`
+// or any other comment) is an operator's permanent bypass: the app never changes or removes it.
 
 /** Comment on admin-device bypass bindings. Timestamped (`veent-admin:<epochMs>`) so the sweep can
  * expire them with no external state, mirroring CHECKOUT_TAG. */
@@ -103,9 +102,11 @@ export const ADMIN_BYPASS_TAG = 'veent-admin';
 /** Comment on guest-session bypass bindings (the controller's default tag). */
 export const GUEST_BYPASS_TAG = 'veent-portal';
 
-/** True if a binding comment is an admin bypass — bare legacy `veent-admin` or `veent-admin:<ms>`. */
+/** True if a binding comment is an app-owned admin bypass: `veent-admin:<ms>` with a real stamp. */
 export function isAdminBypassComment(comment: string): boolean {
-	return commentMatchesTag(comment, ADMIN_BYPASS_TAG);
+	if (!comment.startsWith(`${ADMIN_BYPASS_TAG}:`)) return false;
+	const ts = Number(comment.slice(ADMIN_BYPASS_TAG.length + 1));
+	return Number.isFinite(ts) && ts > 0;
 }
 
 /** True if a binding comment belongs to `tag`'s family — exact, or `tag:<suffix>` (timestamped). */
@@ -120,16 +121,12 @@ export function adminBypassComment(nowMs: number): string {
 
 /**
  * Whether an admin bypass has aged out. ONLY timestamped `veent-admin:<epoch>` bindings expire;
- * bare `veent-admin` (legacy app grants OR an operator-added permanent bypass) and any unparseable
- * stamp are grandfathered (never reaped) — they retire naturally as staff re-sign-in (which
- * re-stamps them with a fresh window). Mirrors sweepHostAccess's "skip unparseable" stance.
+ * bare `veent-admin` (an operator's permanent bypass) and any unparseable stamp are never reaped.
+ * Mirrors sweepHostAccess's "skip unparseable" stance.
  */
 export function adminBypassExpired(comment: string, nowMs: number, maxAgeMs: number): boolean {
-	if (!comment.startsWith(`${ADMIN_BYPASS_TAG}:`)) return false;
-	const ts = Number(comment.slice(ADMIN_BYPASS_TAG.length + 1));
-	// A real stamp is a positive epoch; NaN / empty (`veent-admin:`) / non-positive → not ours → grandfather.
-	if (!Number.isFinite(ts) || ts <= 0) return false;
-	return nowMs - ts >= maxAgeMs;
+	if (!isAdminBypassComment(comment)) return false;
+	return nowMs - Number(comment.slice(ADMIN_BYPASS_TAG.length + 1)) >= maxAgeMs;
 }
 
 /** One ip-binding row as RouterOS prints it (only the fields the grant planner reads). */
@@ -184,6 +181,8 @@ export function planGrant(
 		if (portalRow.type === 'bypassed') return { action: 'noop' }; // idempotent — no re-flush
 		return { action: 'set', id: portalRow['.id'] ?? '', comment, flush: true };
 	}
+	// An operator's permanent bypass already grants internet; never take it over.
+	if (rows.some((r) => r.type === 'bypassed')) return { action: 'noop' };
 	const target = rows[0];
 	if (target)
 		return { action: 'set', id: target['.id'] ?? '', comment, flush: target.type !== 'bypassed' };
@@ -323,8 +322,13 @@ export function createMikrotikController(config: MikrotikConfig): NetworkControl
 		const rows = await conn.write('/ip/hotspot/ip-binding/print', [`?mac-address=${mac}`]);
 		// Tag-scoped so a guest revoke can't strip an admin bypass (or vice-versa). `{ all: true }`
 		// is the full-cut escape hatch used only by the destructive levers (block / kick / delete).
+		// Neither ever removes an operator's permanent bypass: only app-owned rows match.
 		return rows
-			.filter((r) => ('all' in scope ? true : commentMatchesTag(r.comment ?? '', scope.tag)))
+			.filter((r) => {
+				const c = r.comment ?? '';
+				if (c !== tag && !isAdminBypassComment(c)) return false;
+				return 'all' in scope || commentMatchesTag(c, scope.tag);
+			})
 			.map((r) => r['.id'])
 			.filter((id): id is string => Boolean(id));
 	}

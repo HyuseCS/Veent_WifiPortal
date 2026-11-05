@@ -17,8 +17,9 @@ import {
  */
 
 describe('isAdminBypassComment', () => {
-	it('matches bare and timestamped admin comments only', () => {
-		expect(isAdminBypassComment('veent-admin')).toBe(true);
+	it('matches stamped admin comments only (bare veent-admin is a permanent operator bypass)', () => {
+		expect(isAdminBypassComment('veent-admin')).toBe(false);
+		expect(isAdminBypassComment('veent-admin:')).toBe(false);
 		expect(isAdminBypassComment('veent-admin:1700000000000')).toBe(true);
 		expect(isAdminBypassComment('veent-portal')).toBe(false);
 		expect(isAdminBypassComment('veent-checkout:123')).toBe(false);
@@ -104,6 +105,16 @@ describe('planGrant — mutual-exclusion precedence', () => {
 		expect(plan).toEqual({ action: 'set', id: '*1', comment: `veent-admin:${NOW}`, flush: false });
 	});
 
+	it('admin grant NO-OPS on a permanent bare veent-admin bypass (never stamps it to expire)', () => {
+		expect(
+			planGrant([bypassed('veent-admin')], {
+				isAdmin: true,
+				nowMs: NOW,
+				guestTag: ADMIN_BYPASS_TAG
+			})
+		).toEqual({ action: 'noop' });
+	});
+
 	// ── guest grant ────────────────────────────────────────────────────────────
 	it('guest grant NO-OPS when an admin binding exists (never demotes it), even at rows[1]', () => {
 		const rows = [regular('x'), bypassed('veent-admin:100')];
@@ -138,6 +149,16 @@ describe('planGrant — mutual-exclusion precedence', () => {
 				guestTag: GUEST_BYPASS_TAG
 			})
 		).toEqual({ action: 'set', id: '*2', comment: 'veent-portal', flush: true });
+	});
+
+	it('guest grant NO-OPS on a permanent operator bypass (never takes it over)', () => {
+		expect(
+			planGrant([bypassed('owner-laptop')], {
+				isAdmin: false,
+				nowMs: NOW,
+				guestTag: GUEST_BYPASS_TAG
+			})
+		).toEqual({ action: 'noop' });
 	});
 
 	// ── rows[0] fallback contract ──────────────────────────────────────────────
